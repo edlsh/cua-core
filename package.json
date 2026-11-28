@@ -1,6 +1,6 @@
 {
   "name": "@edlsh/cua-core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Host-neutral macOS desktop automation core backed by @trycua/cua-driver, shared by pi-cua and omp-cua",
   "keywords": [
     "cua",
