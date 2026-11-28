@@ -50,9 +50,6 @@
     "node": ">=22.19.0",
     "bun": ">=1.3.14"
   },
-  "os": [
-    "darwin"
-  ],
   "dependencies": {
     "@trycua/cua-driver": "0.64.2",
     "zod": "4.6.7"
