@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/edlsh/cua-core/compare/v0.2.0...v0.2.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* drop os restriction so non-macOS CI can install @edlsh/cua-core ([1d0d0ab](https://github.com/edlsh/cua-core/commit/1d0d0abee2e5be3bb9825e3048e0f5240600944b))
+
 ## [0.2.0](https://github.com/edlsh/cua-core/compare/v0.1.0...v0.2.0) (2026-11-28)
 
 
