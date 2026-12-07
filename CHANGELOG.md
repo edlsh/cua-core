@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/edlsh/cua-core/compare/v0.2.1...v0.2.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* retain desktop controls across cold reads and state diffs ([b258aa4](https://github.com/edlsh/cua-core/commit/b258aa43c22b7b9bef32407227703916a3fa75b5))
+
 ## [0.2.1](https://github.com/edlsh/cua-core/compare/v0.2.0...v0.2.1) (2026-11-28)
 
 
