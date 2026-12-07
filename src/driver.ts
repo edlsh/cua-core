@@ -129,41 +129,6 @@ function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
-function applyDiffSnapshot(
-  prev: Snapshot,
-  snapshotId: string,
-  revision: number | undefined,
-  sinceStatus: string,
-  treeDiff: string,
-): Snapshot | undefined {
-  if (sinceStatus === "diff" && /^reindexed:/m.test(treeDiff)) return undefined;
-  const elements = new Map<number, { role?: string; label?: string; token?: string }>();
-  for (const [idx, entry] of prev.elements) {
-    elements.set(idx, { role: entry.role, label: entry.label, token: `${snapshotId}:${idx}` });
-  }
-  if (sinceStatus === "diff") {
-    for (const line of treeDiff.split("\n")) {
-      const removed = /^\s*-\s+\[(\d+)\]\b/.exec(line);
-      if (removed) { elements.delete(Number(removed[1])); continue; }
-      const updated = /^\s*[+~]\s+\[(\d+)\]\s+(\S+)(?:\s+(?:\(([^)]*)\)|"((?:[^"\\]|\\.)*)"))?/.exec(line);
-      if (updated) {
-        const idx = Number(updated[1]);
-        const role = updated[2];
-        const label = updated[3] ?? updated[4] ?? elements.get(idx)?.label;
-        elements.set(idx, { role, label, token: `${snapshotId}:${idx}` });
-      }
-    }
-  }
-  return {
-    pid: prev.pid,
-    windowId: prev.windowId,
-    snapshotId,
-    ...(revision !== undefined ? { revision } : prev.revision !== undefined ? { revision: prev.revision } : {}),
-    elements,
-    walk: prev.walk,
-  };
-}
-
 interface ToolCatalog {
   schemas: Map<string, string>;
   sessionTools: Map<string, boolean>;
@@ -316,16 +281,22 @@ export class DesktopBackend {
     else this.#captures.delete(`${pid}:${windowId}`);
     if (args.include_accessibility_tree === false || typeof state.snapshot_id !== "string") return;
     const revision = finiteNumber(state.ui_tree_revision);
-    if ((state.since_status === "no_change" || state.since_status === "diff") && (!Array.isArray(state.elements) || state.elements.length === 0)) {
+    const elements: Snapshot["elements"] = new Map();
+    if (state.since_status === "no_change" || state.since_status === "diff") {
+      // A structured diff carries only added/changed elements, even with tree_format="both".
       const prev = this.#snapshots.get(`${pid}:${windowId}`);
-      if (!prev) return;
-      const merged = applyDiffSnapshot(prev, state.snapshot_id, revision, state.since_status, typeof state.tree_diff === "string" ? state.tree_diff : "");
-      if (merged) this.#snapshots.set(`${pid}:${windowId}`, merged);
-      return;
-    }
-    if (!Array.isArray(state.elements)) return;
-    const elements = new Map<number, { role?: string; label?: string; token?: string }>();
-    for (const element of state.elements) {
+      const diff = String(state.tree_diff ?? "");
+      const base = state.since === "latest" ? /^(?:no change )?since ([\w-]+)/.exec(diff)?.[1] : state.since;
+      if (prev && base === prev.snapshotId && !state.truncated && !/^reindexed:/m.test(diff)) {
+        for (const [index, entry] of prev.elements) {
+          // The driver explicitly renews unchanged snapshot:N handles; don't mint one for an opaque or missing token.
+          if (entry.token === `${prev.snapshotId}:${index}`) elements.set(index, { ...entry, token: `${state.snapshot_id}:${index}` });
+        }
+        // Remove old identities first; a new row can reuse a removed row's index.
+        for (const row of diff.matchAll(/^[-+~]\s+\[(\d+)\]/gm)) elements.delete(Number(row[1]));
+      }
+    } else if (!Array.isArray(state.elements)) return;
+    for (const element of state.elements ?? []) {
       if (typeof element?.element_index === "number") elements.set(element.element_index, { role: element.role, label: element.label, token: element.element_token });
     }
     const { include_screenshot: _image, max_image_dimension: _size, session: _session, since: _since, ...walk } = args;

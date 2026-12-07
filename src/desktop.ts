@@ -265,7 +265,18 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
         }
         case "state": {
           const target = await resolveTarget(ctx, params, signal);
-          let result = await checked(ctx, "get_window_state", stateArgs(target, params), signal);
+          const args = stateArgs(target, params);
+          const firstRead = !desktop.snapshot(target.pid, target.windowId);
+          let result = await checked(ctx, "get_window_state", args, signal);
+          // WebKit can publish its AX children just after the first walk. Retry the bare
+          // window once, never a scoped/budgeted read, screenshot, or degraded tree.
+          if (firstRead && !params.query && !params.since && !params.menus && !params.screenshot
+            && params.max_elements === undefined && params.max_depth === undefined && params.timeout_ms === undefined
+            && result.json?.truncated === false && !result.json.degraded && result.json.total_element_count === 1
+            && result.json?.elements?.[0]?.role === "AXWindow") {
+            await sleep(150, undefined, { signal });
+            result = await checked(ctx, "get_window_state", args, signal);
+          }
           let note: string | undefined;
           if (params.query && params.max_elements === undefined && result.json?.truncated && !Number(result.json?.returned_element_count)) {
             result = await checked(ctx, "get_window_state", stateArgs(target, { ...params, max_elements: QUERY_MAX_ELEMENTS, timeout_ms: Math.max(params.timeout_ms ?? DEFAULT_TIMEOUT_MS, QUERY_TIMEOUT_MS) }), signal);
@@ -522,7 +533,7 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
       name: "desktop_act", label: "Desktop act",
       ...(adapter.toolMeta?.("desktop_act") ?? {}),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-      description: "Act on a native macOS window in the background, batching up to 20 steps per call (click, type, set_value, key, hotkey, scroll, drag, menu, launch, focus, resize, clipboard, wait). Address controls by [N] index from the latest desktop_observe state (most reliable), or x,y pixels of the latest screenshot (pass from_zoom=true after desktop_driver zoom). Indices stay valid for the whole batch. Prefer set_value for fields/dropdowns/sliders, menu for menu-bar commands (background by default; retry with delivery=\"foreground\" if refused), hotkey for shortcuts. Returns per-step evidence, optional verify results (satisfied/unsatisfied/unknown; unknown is inconclusive, so read the returned state), and a fresh state diff against the last read (since=\"full\" for the full tree, observe=false to skip; includes a screenshot after pixel steps). If a step is refused in background, retry it with delivery=\"foreground\". Never replay purchases, sends, or deletions after an error without checking state.",
+      description: "Act on a native macOS window in the background, batching up to 20 steps per call (click, type, set_value, key, hotkey, scroll, drag, menu, launch, focus, resize, clipboard, wait). Address controls by [N] index from the latest desktop_observe state (most reliable), or x,y pixels of the latest screenshot (pass from_zoom=true after desktop_driver zoom). Indices stay valid for the whole batch. Prefer set_value for native fields/dropdowns/sliders. In embedded web views, type into empty fields by index and check each value before submitting; AX writes can land in the previously focused field. Use menu for menu-bar commands (background by default; retry with delivery=\"foreground\" if refused), hotkey for shortcuts. Returns per-step evidence, optional verify results (satisfied/unsatisfied/unknown; unknown is inconclusive, so read the returned state), and a fresh state diff against the last read (since=\"full\" for the full tree, observe=false to skip; includes a screenshot after pixel steps). If a step is refused in background, retry it with delivery=\"foreground\". Never replay purchases, sends, or deletions after an error without checking state.",
       parameters: z.toJSONSchema(actParameters, { io: "input", target: "draft-7" }),
       async execute(_id: string, input: unknown, signal: AbortSignal | undefined, _onUpdate: unknown, ctx: DesktopContext) {
         try { return await serial(() => act(actParameters.parse(normalizeArgs(input)), ctx, signal), signal); }

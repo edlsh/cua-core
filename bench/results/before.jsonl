@@ -1,0 +1,50 @@
+{"host": "pi", "task": "click-button", "variant": 0, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1163, "readyOnFirstRead": false, "ms": 2006}
+{"host": "omp", "task": "click-button", "variant": 0, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1163, "readyOnFirstRead": false, "ms": 2014}
+{"host": "pi", "task": "click-button", "variant": 1, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1155, "readyOnFirstRead": false, "ms": 1562}
+{"host": "omp", "task": "click-button", "variant": 1, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1158, "readyOnFirstRead": false, "ms": 1407}
+{"host": "pi", "task": "click-button", "variant": 2, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1174, "readyOnFirstRead": false, "ms": 1424}
+{"host": "omp", "task": "click-button", "variant": 2, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1174, "readyOnFirstRead": false, "ms": 1410}
+{"host": "pi", "task": "click-button", "variant": 3, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1148, "readyOnFirstRead": false, "ms": 1446}
+{"host": "omp", "task": "click-button", "variant": 3, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1148, "readyOnFirstRead": false, "ms": 1392}
+{"host": "pi", "task": "click-button", "variant": 4, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1162, "readyOnFirstRead": false, "ms": 1415}
+{"host": "omp", "task": "click-button", "variant": 4, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1162, "readyOnFirstRead": false, "ms": 1426}
+{"host": "pi", "task": "click-button", "variant": 5, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1155, "readyOnFirstRead": false, "ms": 1368}
+{"host": "omp", "task": "click-button", "variant": 5, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1155, "readyOnFirstRead": false, "ms": 1378}
+{"host": "pi", "task": "click-button", "variant": 6, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1157, "readyOnFirstRead": false, "ms": 1400}
+{"host": "omp", "task": "click-button", "variant": 6, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1157, "readyOnFirstRead": false, "ms": 1408}
+{"host": "pi", "task": "typing-input", "variant": 0, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1124, "readyOnFirstRead": false, "ms": 1692}
+{"host": "omp", "task": "typing-input", "variant": 0, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1124, "readyOnFirstRead": false, "ms": 1729}
+{"host": "pi", "task": "typing-input", "variant": 1, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1134, "readyOnFirstRead": false, "ms": 1710}
+{"host": "omp", "task": "typing-input", "variant": 1, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1134, "readyOnFirstRead": false, "ms": 1711}
+{"host": "pi", "task": "typing-input", "variant": 2, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1137, "readyOnFirstRead": false, "ms": 1727}
+{"host": "omp", "task": "typing-input", "variant": 2, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1137, "readyOnFirstRead": false, "ms": 1740}
+{"host": "pi", "task": "typing-input", "variant": 3, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1114, "readyOnFirstRead": false, "ms": 1699}
+{"host": "omp", "task": "typing-input", "variant": 3, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1114, "readyOnFirstRead": false, "ms": 1749}
+{"host": "pi", "task": "typing-input", "variant": 4, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1152, "readyOnFirstRead": false, "ms": 1712}
+{"host": "omp", "task": "typing-input", "variant": 4, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1152, "readyOnFirstRead": false, "ms": 1720}
+{"host": "pi", "task": "drag-slider", "variant": 0, "initial": 0.0, "reward": 1.0, "calls": 4, "chars": 1573, "readyOnFirstRead": false, "ms": 2627}
+{"host": "omp", "task": "drag-slider", "variant": 0, "initial": 0.0, "reward": 1.0, "calls": 4, "chars": 1573, "readyOnFirstRead": false, "ms": 2622}
+{"host": "pi", "task": "drag-slider", "variant": 1, "initial": 1.0, "reward": 1.0, "calls": 2, "chars": 654, "readyOnFirstRead": false, "ms": 324}
+{"host": "omp", "task": "drag-slider", "variant": 1, "initial": 1.0, "reward": 1.0, "calls": 2, "chars": 654, "readyOnFirstRead": false, "ms": 340}
+{"host": "pi", "task": "drag-slider", "variant": 2, "initial": 0.0, "reward": 1.0, "calls": 4, "chars": 1583, "readyOnFirstRead": false, "ms": 2211}
+{"host": "omp", "task": "drag-slider", "variant": 2, "initial": 0.0, "reward": 1.0, "calls": 4, "chars": 1583, "readyOnFirstRead": false, "ms": 2178}
+{"host": "pi", "task": "drag-slider", "variant": 3, "initial": 0.0, "reward": 1.0, "calls": 5, "chars": 2544, "readyOnFirstRead": false, "ms": 3394}
+{"host": "omp", "task": "drag-slider", "variant": 3, "initial": 0.0, "reward": 1.0, "calls": 5, "chars": 2544, "readyOnFirstRead": false, "ms": 3407}
+{"host": "pi", "task": "drag-slider", "variant": 4, "initial": 0.0, "reward": 1.0, "calls": 5, "chars": 2552, "readyOnFirstRead": false, "ms": 3387}
+{"host": "omp", "task": "drag-slider", "variant": 4, "initial": 0.0, "reward": 1.0, "calls": 5, "chars": 2552, "readyOnFirstRead": false, "ms": 3429}
+{"host": "pi", "task": "select-dropdown", "variant": 0, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1218, "readyOnFirstRead": false, "ms": 2134}
+{"host": "omp", "task": "select-dropdown", "variant": 0, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1218, "readyOnFirstRead": false, "ms": 2159}
+{"host": "pi", "task": "select-dropdown", "variant": 1, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1220, "readyOnFirstRead": false, "ms": 2142}
+{"host": "omp", "task": "select-dropdown", "variant": 1, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1220, "readyOnFirstRead": false, "ms": 2122}
+{"host": "pi", "task": "select-dropdown", "variant": 2, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1220, "readyOnFirstRead": false, "ms": 2111}
+{"host": "omp", "task": "select-dropdown", "variant": 2, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1220, "readyOnFirstRead": false, "ms": 2112}
+{"host": "pi", "task": "select-dropdown", "variant": 3, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1218, "readyOnFirstRead": false, "ms": 2108}
+{"host": "omp", "task": "select-dropdown", "variant": 3, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1218, "readyOnFirstRead": false, "ms": 2087}
+{"host": "pi", "task": "select-dropdown", "variant": 4, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1218, "readyOnFirstRead": false, "ms": 2132}
+{"host": "omp", "task": "select-dropdown", "variant": 4, "initial": 0.0, "reward": 1.0, "calls": 3, "chars": 1218, "readyOnFirstRead": false, "ms": 2140}
+{"host": "pi", "task": "fill-form", "variant": 0, "initial": 0.0, "reward": 0.0, "calls": 4, "chars": 3826, "readyOnFirstRead": false, "error": "invalid_element: No driver token for element [18]. Observe the window again.", "ms": 6834}
+{"host": "omp", "task": "fill-form", "variant": 0, "initial": 0.0, "reward": 0.0, "calls": 4, "chars": 3826, "readyOnFirstRead": false, "error": "invalid_element: No driver token for element [18]. Observe the window again.", "ms": 6903}
+{"host": "pi", "task": "fill-form", "variant": 1, "initial": 0.0, "reward": 0.0, "calls": 4, "chars": 3836, "readyOnFirstRead": false, "error": "invalid_element: No driver token for element [18]. Observe the window again.", "ms": 6895}
+{"host": "omp", "task": "fill-form", "variant": 1, "initial": 0.0, "reward": 0.0, "calls": 4, "chars": 3836, "readyOnFirstRead": false, "error": "invalid_element: No driver token for element [18]. Observe the window again.", "ms": 6874}
+{"host": "pi", "task": "fill-form", "variant": 2, "initial": 0.0, "reward": 0.0, "calls": 4, "chars": 3830, "readyOnFirstRead": false, "error": "invalid_element: No driver token for element [18]. Observe the window again.", "ms": 6835}
+{"host": "omp", "task": "fill-form", "variant": 2, "initial": 0.0, "reward": 0.0, "calls": 4, "chars": 3830, "readyOnFirstRead": false, "error": "invalid_element: No driver token for element [18]. Observe the window again.", "ms": 6910}

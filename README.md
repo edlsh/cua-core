@@ -17,3 +17,6 @@ Host-neutral macOS desktop automation core backed by the [cua-driver](https://gi
 bun install --frozen-lockfile --ignore-scripts
 bun run check   # typecheck, unit tests, dist build, and package verification
 ```
+
+To compare both hosts against their locked core and this checkout, run `bash bench/compare.sh` on macOS.
+See [the cua-bench method and results](bench/README.md) for prerequisites, scope and per-trial data.

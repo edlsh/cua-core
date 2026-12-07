@@ -141,13 +141,25 @@ test("core routes sessions from live schemas, attaches snake_case input_schema o
   expect(blocked.text).toContain("blocked_tool");
 });
 
+test("first state of a newly opened window includes late-loading accessibility controls", async () => {
+  let ready = false;
+  handlers.get_window_state = () => {
+    if (ready) return stateReply([{ role: "AXWindow" }, { role: "AXButton", label: "Continue" }], '- [0] AXWindow\n  - [1] AXButton "Continue"');
+    ready = true;
+    return { json: { ...stateReply([{ role: "AXWindow" }]).json, truncated: false } };
+  };
+  const { run } = load();
+  const state = await run("desktop_observe", { action: "state", pid: 10, window_id: 100 });
+  expect(state.text).toContain('[1] AXButton "Continue"');
+});
+
 test("core supports auto-diff reads, preserves tokens across diffs, and skips auto-diff on drag", async () => {
   handlers.get_window_state = args => {
     if (args.since === "latest") {
       const snapshot_id = `s${String(++snapshotCounter).padStart(8, "0")}`;
-      return { json: { app_name: "Notes", window_title: "Notes", pid: 10, window_id: 100, snapshot_id, ui_tree_revision: 50, since: "latest", since_status: "diff", tree_diff: 'since s00000001: 0 added, 1 changed, 0 removed.\n~ [2] AXStaticText = "Count 1"', elements: [] } };
+      return { json: { app_name: "Notes", window_title: "Notes", pid: 10, window_id: 100, snapshot_id, ui_tree_revision: 50, since: "s00000001", since_status: "diff", tree_diff: 'since s00000001: 0 added, 1 changed, 1 removed.\n~ [2] AXStaticText = "Count 1"\n- [3] AXButton "Gone"', elements: [{ element_index: 2, role: "AXStaticText", element_token: `${snapshot_id}:2` }] } };
     }
-    return stateReply([{ role: "AXWindow" }, { role: "AXButton", label: "Inc" }, { role: "AXStaticText" }], '- [0] AXWindow "Notes"\n  - [1] AXButton "Inc"\n  - [2] AXStaticText = "Count 0"');
+    return stateReply([{ role: "AXWindow" }, { role: "AXButton", label: "Inc" }, { role: "AXStaticText" }, { role: "AXButton", label: "Gone" }], '- [0] AXWindow "Notes"\n  - [1] AXButton "Inc"\n  - [2] AXStaticText = "Count 0"\n  - [3] AXButton "Gone"');
   };
   handlers.click = () => ({ json: { effect: "confirmed" } });
   handlers.drag = () => ({ json: { effect: "unverifiable" } });
@@ -156,7 +168,10 @@ test("core supports auto-diff reads, preserves tokens across diffs, and skips au
   await run("desktop_observe", { action: "state", pid: 10, window_id: 100 });
   const first = await run("desktop_act", { pid: 10, window_id: 100, steps: [{ op: "click", index: 1 }] });
   expect(first.text).toContain("diff=diff");
-  await run("desktop_act", { pid: 10, window_id: 100, check_unchanged: true, steps: [{ op: "click", index: 1 }], observe: false });
+  const removed = await run("desktop_act", { pid: 10, window_id: 100, steps: [{ op: "click", index: 3 }], observe: false });
+  expect(removed.text).toContain("invalid_element");
+  const unchanged = await run("desktop_act", { pid: 10, window_id: 100, check_unchanged: true, steps: [{ op: "click", index: 1 }], observe: false });
+  expect(unchanged.isError).toBeUndefined();
   expect(calls.filter(c => c.tool === "click").at(-1)!.args).toMatchObject({ element_token: "s00000002:1", ui_tree_revision: 50 });
 
   await run("desktop_act", { pid: 10, window_id: 100, steps: [{ op: "drag", from: [1, 2], to: [3, 4] }] });
