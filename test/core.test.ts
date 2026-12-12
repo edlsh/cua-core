@@ -178,6 +178,39 @@ test("core supports auto-diff reads, preserves tokens across diffs, and skips au
   expect(calls.filter(c => c.tool === "get_window_state").at(-1)!.args.since).toBeUndefined();
 });
 
+test("a stale retry cannot redirect a later step to a different control", async () => {
+  handlers.get_window_state = () => stateReply([
+    { role: "AXWindow" }, { role: "AXButton", label: "Next" }, { role: "AXButton", label: snapshotCounter ? "Delete" : "Preview" },
+  ]);
+  handlers.click = args => args.element_token === "s00000001:1" ? { isError: true, errorCode: "stale_element_token" } : {};
+  const { run } = load();
+  await run("desktop_observe", { action: "state", pid: 10, window_id: 100 });
+  const result = await run("desktop_act", { steps: [{ op: "click", index: 1 }, { op: "click", index: 2 }], observe: false });
+  expect(result.details.code).toBe("ui_changed");
+  expect(calls.filter(c => c.tool === "click").map(c => c.args.element_token)).toEqual(["s00000001:1", "s00000002:1"]);
+});
+
+test("typed text and secure diff values stay out of action logs and driver details", async () => {
+  const { run } = load();
+  const target = { pid: 10, window_id: 100 };
+  const tree_diff = [
+    '+ [1] AXSecureTextField = "added text"',
+    '~ [2] AXSecureTextField = "changed text" [actions=[press]]',
+    `~ [3] AXSecureTextField (${"x".repeat(360)}) = "${"long text".repeat(40)}"`,
+  ].join("\n");
+  handlers.get_window_state = args => args.since
+    ? { json: { ...target, tree_diff } }
+    : stateReply([{ role: "AXWindow" }, { role: "AXSecureTextField" }]);
+  await run("desktop_observe", { action: "state", ...target });
+  const result = await run("desktop_act", { steps: [{ op: "type", index: 1, text: "typed text" }] });
+  expect(calls.find(c => c.tool === "type_text")?.args.text).toBe("typed text");
+  expect(result.text).toContain("type [1] AXSecureTextField");
+  expect(result.text).not.toContain("typed text");
+  expect(result.text).toContain('+ [1] AXSecureTextField = "••••"\n~ [2] AXSecureTextField = "••••" [actions=[press]]');
+  const diff = await run("desktop_driver", { tool: "get_window_state", args: { ...target, since: "latest" } });
+  expect(JSON.stringify(diff)).not.toMatch(/added text|changed text|long text/);
+});
+
 test("core redacts password fields, preserves JEV indices on refusal, supports cua.json, and reconnects after daemon restart", async () => {
   const dir = await mkdtemp(join(tmpdir(), "cua-core-test-"));
   const savedKey = process.env.AI_GATEWAY_API_KEY;
@@ -213,6 +246,15 @@ test("core redacts password fields, preserves JEV indices on refusal, supports c
     expect(refused.text).toContain("jev_needs_index");
     expect(payloads.join("\n")).not.toContain("secret line 1");
     expect(payloads.join("\n")).not.toContain("topsecret");
+
+    // JEV picks the new [2], but the caller's explicit [1] still refers to Notes.
+    handlers.get_window_state = () => stateReply(
+      [{ role: "AXWindow" }, { role: "AXButton", label: "Delete" }, { role: "AXButton", label: "Next", actions: ["AXPress"] }],
+      '- [0] AXWindow\n  - [1] AXButton (Delete)\n  - [2] AXButton (Next)',
+    );
+    const mixed = await run("desktop_act", { steps: [{ op: "click", target: "next" }, { op: "click", index: 1 }], observe: false });
+    expect(mixed.details.code).toBe("ui_changed");
+    expect(calls.filter(c => c.tool === "click").map(c => c.args.element_token)).toEqual(["s00000003:2"]);
 
     await command("status");
     expect(notices.at(-1)).toContain("health ok");
