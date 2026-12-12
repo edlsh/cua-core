@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.3](https://github.com/edlsh/cua-core/compare/v0.2.2...v0.2.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** update the CUA driver SDK and sharp ([6cda6d9](https://github.com/edlsh/cua-core/commit/6cda6d9d9f53875b7a8561eb437778178a91f7c4))
+* keep desktop batch targets stable and mask secure input ([a2130f7](https://github.com/edlsh/cua-core/commit/a2130f7c44ca4ba31055c0e6ba9f351ac5f5e217))
+
 ## [0.2.2](https://github.com/edlsh/cua-core/compare/v0.2.1...v0.2.2) (2026-12-07)
 
 
