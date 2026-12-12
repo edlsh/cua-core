@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { defaultAgentDir, readCuaConfig, resolveFileCloudflare, resolveFileJevKey } from "./config.ts";
-import { DesktopBackend, DesktopError, SDK_VERSION, SUPPORTED_CONTRACT, type DriverImage, type DriverResult } from "./driver.ts";
+import { DesktopBackend, DesktopError, SDK_VERSION, SUPPORTED_CONTRACT, type DriverImage, type DriverResult, type Snapshot } from "./driver.ts";
 import { ClassifierRefusal, DESTRUCTIVE, desktopCandidates, JEV_MIN_CONFIDENCE, jevChooser, pickTarget, WORKERS_AI_JEV, workersAiChooser, type Choose, type CloudflareCredentials } from "./jev.ts";
 import { compact, isVisibleWindow, pruneScreenshots, renderAction, renderApps, renderHealth, renderState, renderWindows, VALUE_ROLES } from "./render.ts";
 import { actParameters, driverParameters, observeParameters, type ActParams, type Expectation, type ObserveParams, type Step } from "./schema.ts";
@@ -88,8 +88,6 @@ function stepLabel(step: Step): string {
     : "target" in step && step.target !== undefined ? ` ${JSON.stringify(step.target.slice(0, 60))}`
     : "x" in step && step.x !== undefined ? ` @${step.x},${step.y}` : "";
   switch (step.op) {
-    case "type": return `type ${JSON.stringify(step.text.length > 40 ? `${step.text.slice(0, 40)}…` : step.text)}${where}`;
-    case "set_value": return `set_value${where}`;
     case "key": return `key ${[...(step.modifiers ?? []), step.key].join("+")}${where}`;
     case "hotkey": return `hotkey ${step.keys.join("+")}${where}`;
     case "scroll": return `scroll ${step.direction}${step.amount ? ` ${step.amount}` : ""}${where}`;
@@ -294,6 +292,25 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
       let failed = false;
       const predicates = params.verify ? toVerifyPredicates(params.verify) : undefined;
 
+      // A retry or JEV walk replaces the cached snapshot. Explicit indices still name
+      // the controls observed before this batch, even if a launch switches windows.
+      const initialSnapshots = new Map<string, Snapshot | undefined>();
+      const initialSnapshot = (at: Target) => {
+        const key = `${at.pid}:${at.windowId}`;
+        if (!initialSnapshots.has(key)) initialSnapshots.set(key, desktop.snapshot(at.pid, at.windowId));
+        return initialSnapshots.get(key);
+      };
+
+      const checkIndex = (index: number, before: Snapshot | undefined, after: Snapshot) => {
+        if (!before) throw new DesktopError("no_snapshot", `No state for window ${after.windowId} before this batch. Observe the window first.`);
+        if (before === after) return;
+        const expected = before.elements.get(index);
+        const actual = after.elements.get(index);
+        if (!expected || !actual || expected.role !== actual.role || expected.label !== actual.label) {
+          throw new DesktopError("ui_changed", `Element [${index}] changed since the last state (was${describeElement(expected)}, now${describeElement(actual) || " missing"}). Observe again.`);
+        }
+      };
+
       const elementArgs = (at: Target, index: number) => {
         const snapshot = desktop.snapshot(at.pid, at.windowId);
         if (!snapshot) throw new DesktopError("no_snapshot", `No state for window ${at.windowId}. Call desktop_observe action=state first, then use its [N] indices.`);
@@ -317,7 +334,7 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
         return revision !== undefined ? { ui_tree_revision: revision } : {};
       };
 
-      async function request(step: Step): Promise<[string, Record<string, unknown>] | undefined> {
+      async function request(step: Step, explicitIndex?: number): Promise<[string, Record<string, unknown>] | undefined> {
         switch (step.op) {
           case "wait": await sleep(step.ms, undefined, { signal }); return undefined;
           case "clipboard": return ["clipboard_write", {
@@ -336,6 +353,10 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
           }
         }
         const at = await needTarget();
+        if (explicitIndex !== undefined) {
+          const snapshot = desktop.snapshot(at.pid, at.windowId);
+          if (snapshot) checkIndex(explicitIndex, initialSnapshot(at), snapshot);
+        }
         const rev = revisionGuard(at);
         switch (step.op) {
           case "click": return ["click", { ...locate(at, step, true), ...rev, ...(step.button ? { button: step.button } : {}), ...(step.count ? { count: step.count } : {}), ...(step.modifiers ? { modifier: step.modifiers } : {}), ...(step.ax_action ? { action: step.ax_action } : {}), ...(step.from_zoom ? { from_zoom: true } : {}), ...delivery(step) }];
@@ -370,14 +391,10 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
         if (index === undefined || !target) return undefined;
         const before = desktop.snapshot(target.pid, target.windowId);
         if (!before) return undefined;
-        const expected = before.elements.get(index);
         const fresh = await call(ctx, "get_window_state", { ...before.walk, include_screenshot: false }, signal);
         const after = desktop.snapshot(target.pid, target.windowId);
         if (fresh.isError || !after || after.snapshotId === before.snapshotId) return undefined;
-        const actual = after.elements.get(index);
-        if (!expected || !actual || expected.role !== actual.role || expected.label !== actual.label) {
-          throw new DesktopError("ui_changed", `Element [${index}] changed since the last state (was${describeElement(expected)}, now${describeElement(actual) || " missing"}). Observe again.`);
-        }
+        checkIndex(index, before, after);
         return call(ctx, tool, { ...args, ...elementArgs(target, index) }, signal);
       }
 
@@ -393,6 +410,7 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
         }
         if (!choose) throw new DesktopError("jev_not_configured", "No JEV classifier key is configured (set AI_GATEWAY_API_KEY, Cloudflare Workers AI credentials, or cua.json). Observe and use index instead.");
         const at = await needTarget();
+        initialSnapshot(at);
         const state = await checked(ctx, "get_window_state", { pid: at.pid, window_id: at.windowId, include_screenshot: false, max_elements: JEV_MAX_ELEMENTS, timeout_ms: DEFAULT_TIMEOUT_MS }, signal);
         jevWalkState = state;
         const json = state.json ?? {};
@@ -442,12 +460,11 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
               break;
             }
           }
-          const snapshot = target && "index" in step && step.index !== undefined ? desktop.snapshot(target.pid, target.windowId) : undefined;
-          const planned = await request(step);
+          const planned = await request(step, "index" in original ? original.index : undefined);
           if (!planned) { log.push(`${prefix} → ok`); continue; }
           const [tool, args] = planned;
           const index = "index" in step ? step.index : undefined;
-          const element = index !== undefined ? (snapshot ?? desktop.snapshot(Number(args.pid), Number(args.window_id)))?.elements.get(index) : undefined;
+          const element = index !== undefined ? desktop.snapshot(Number(args.pid), Number(args.window_id))?.elements.get(index) : undefined;
           let result = await call(ctx, tool, args, signal);
           const refusal = result.isError ? `${result.errorCode ?? ""} ${result.text}` : "";
           if (STALE_INDEX.test(refusal)) result = (await retryStale(tool, args, index)) ?? result;
@@ -556,7 +573,7 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
             throw new DesktopError("blocked_tool", `${params.tool} is reserved for the user or the plugin.${hint}`);
           }
           const result = await serial(() => call(ctx, params.tool, params.args ?? {}, signal), signal);
-          const { tree_markdown, elements: _elements, ...rest } = result.json ?? {};
+          const { tree_markdown, tree_diff: _treeDiff, elements: _elements, ...rest } = result.json ?? {};
           let text = result.tool === "get_window_state" && result.json ? renderState(result) : compact(result.text || JSON.stringify(rest), 20_000);
           const schema = result.isError && /missing required|unknown (action|field)|invalid arguments/i.test(result.text) ? await desktop.inputSchema(params.tool).catch(() => undefined) : undefined;
           if (schema) text += `\ninput schema for ${params.tool}: ${compact(schema, 4000)}`;

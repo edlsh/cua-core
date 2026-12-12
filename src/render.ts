@@ -4,7 +4,7 @@ import type { DriverResult } from "./driver.ts";
 export const TREE_CHAR_LIMIT = 40_000;
 export const MIN_WINDOW_SIZE = 40;
 
-const SECURE_VALUE = /^(\s*-\s*(?:\[\d+\]\s*)?AXSecureTextField\b[^\n]*?)\s=\s"(?:[^"\\]|\\.)*"(.*)$/;
+const SECURE_VALUE = /^(\s*[-+~]\s*(?:\[\d+\]\s*)?AXSecureTextField\b[^\n]*?)\s=\s"(?:[^"\\]|\\.)*"(.*)$/;
 const PASSWORD_INDEX_VALUE = /^(\s*(?:[-+~]\s*)?\[(\d+)\]\s*[^\n]*?)\s=\s"(?:[^"\\]|\\.)*"(.*)$/;
 
 /** Hides secure text field values and any driver-flagged password elements even if the driver ever returns them. */
@@ -120,6 +120,10 @@ export function normalizeTree(tree: string, valueLimit = VALUE_CHAR_LIMIT, rowPa
     if (rowPattern.test(line)) rows.push(line);
     else if (rows.length) rows[rows.length - 1] += `\\n${line}`;
   }
+  return limitRows(rows, valueLimit);
+}
+
+function limitRows(rows: string[], valueLimit: number): string {
   if (!Number.isFinite(valueLimit)) return rows.join("\n");
   return rows.map(row => capRow(row.replace(QUOTED_VALUE, (match, value: string) =>
     value.length > valueLimit ? ` = "${value.slice(0, valueLimit)}…" (+${value.length - valueLimit} chars; query this control for the full value)` : match))).join("\n");
@@ -154,9 +158,9 @@ export function renderState(result: DriverResult, options: { menus?: boolean; qu
   if (json.screenshot_width) notes.push(`screenshot ${json.screenshot_width}x${json.screenshot_height} (x,y are pixels of this image)`);
   const rawSource = isDiff ? String(json.tree_diff) : String(json.tree_markdown ?? "");
   const raw = rawSource.split("\n").filter(line => !DRIVER_PARTIAL_NOTE.test(line)).join("\n").trimEnd();
-  // A query names the control the agent wants to read, so it gets full values.
-  const limit = options.query ? Infinity : VALUE_CHAR_LIMIT;
-  let tree = redactTree(normalizeTree(raw, limit, isDiff ? DIFF_ROW : TREE_ROW), passwordElementIndices(json.elements));
+  // Redact before capping rows so a cut-off closing quote cannot expose a secure value.
+  let tree = redactTree(normalizeTree(raw, Infinity, isDiff ? DIFF_ROW : TREE_ROW), passwordElementIndices(json.elements));
+  if (!options.query) tree = limitRows(tree.split("\n"), VALUE_CHAR_LIMIT);
   if (!isDiff) {
     tree = showValues(tree, json.elements);
     if (!options.menus) tree = foldMenuBar(tree);
