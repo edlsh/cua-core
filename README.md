@@ -1,6 +1,6 @@
 # @edlsh/cua-core
 
-Host-neutral macOS desktop automation core backed by the [cua-driver](https://github.com/trycua/cua) `CuaDriver.app` daemon (`@trycua/cua-driver` 0.73.7), shared by `@edlsh/pi-cua` and `@edlsh/omp-cua`.
+Host-neutral macOS desktop automation core backed by the [cua-driver](https://github.com/trycua/cua) `CuaDriver.app` daemon (`@trycua/cua-driver` 0.85.0), shared by `@edlsh/pi-cua` and `@edlsh/omp-cua`.
 
 ## What lives here
 

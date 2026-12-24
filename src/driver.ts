@@ -64,11 +64,12 @@ async function compressScreenshot(image: DriverImage, prefix: string): Promise<D
 }
 
 // Fallback allowlist when listToolsJson() omits a tool's property schema. Live schemas from the daemon take precedence.
+// Keeps the browser tools that driver 0.85 removed, because older daemons still offer them.
 const FALLBACK_SESSION_TOOLS = new Set([
   "get_window_state", "verify_state", "click", "double_click", "right_click", "drag", "type_text",
   "press_key", "hotkey", "set_value", "scroll", "invoke_menu", "set_window_frame", "get_desktop_state",
   "zoom", "clipboard_read", "clipboard_write", "get_screen_size", "get_cursor_position", "move_cursor",
-  "get_browser_state", "browser_prepare", "browser_navigate", "browser_motion_policy", "browser_click",
+  "get_browser_state", "browser_prepare", "browser_cdp", "browser_navigate", "browser_motion_policy", "browser_click",
   "browser_type", "browser_select", "browser_dialog", "browser_set_input_files", "browser_download",
   "browser_pointer", "parse_visual_regions", "set_agent_cursor_enabled", "set_agent_cursor_motion",
   "set_agent_cursor_theme", "set_agent_cursor_badge", "get_agent_cursor_state", "start_recording",
