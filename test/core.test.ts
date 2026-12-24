@@ -18,7 +18,7 @@ const listedTools = [
   { name: "page", input_schema: { required: ["action", "pid", "window_id"], properties: { action: {}, pid: {}, window_id: {}, session: {} } } },
   { name: "list_windows", input_schema: { properties: { app: {}, pid: {}, session: {} } } },
   { name: "list_sessions", input_schema: { properties: { cursor: {}, limit: {} } } },
-  { name: "browser_select", input_schema: { properties: { target_id: {}, tab_id: {}, ref: {}, value: {}, session: {} } } },
+  { name: "browser_cdp", input_schema: { properties: { target_id: {}, tab_id: {}, method: {}, params: {}, session: {} } } },
 ];
 
 mock.module("@trycua/cua-driver", () => ({
@@ -121,15 +121,15 @@ beforeEach(() => {
 });
 
 test("core routes sessions from live schemas, attaches snake_case input_schema on error, and blocks install_extension", async () => {
-  handlers.browser_select = () => ({ json: { ok: true } });
+  handlers.browser_cdp = () => ({ json: { ok: true } });
   handlers.list_sessions = () => ({ json: { sessions: [] } });
   handlers.page = () => ({ isError: true, text: "Missing required parameter: action" });
   const { run } = load();
 
   expect(formatSessionLabel("test", "abc-123", "Work")).toBe("test-work-abc-123");
-  await run("desktop_driver", { tool: "browser_select", args: { target_id: "t", tab_id: "tab", ref: "p1:1", value: "a" } });
+  await run("desktop_driver", { tool: "browser_cdp", args: { target_id: "t", tab_id: "tab", method: "Page.reload" } });
   await run("desktop_driver", { tool: "list_sessions", args: {} });
-  expect(calls.find(c => c.tool === "browser_select")!.args.session).toBe("test-default-sess-1");
+  expect(calls.find(c => c.tool === "browser_cdp")!.args.session).toBe("test-default-sess-1");
   expect(calls.find(c => c.tool === "list_sessions")!.args.session).toBeUndefined();
 
   const err = await run("desktop_driver", { tool: "page", args: {} });
