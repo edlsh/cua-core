@@ -89,7 +89,7 @@ export const actParameters = z.object({
 }).strict();
 
 export const driverParameters = z.object({
-  tool: z.string().min(1).max(64).describe("cua-driver tool name, e.g. zoom, run_steps, run_script, agent_display, health_report, get_guide, page, get_browser_state, browser_navigate, clipboard_read, move_cursor."),
+  tool: z.string().min(1).max(64).describe("cua-driver tool name, e.g. zoom, run_steps, run_script, agent_display, health_report, get_guide, page, get_browser_state, browser_cdp, clipboard_read, move_cursor."),
   args: z.record(z.string(), z.unknown()).optional().describe("Tool arguments in the driver's snake_case JSON shape. The session label is added automatically."),
 }).strict();
 
