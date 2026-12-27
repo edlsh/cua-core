@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -145,6 +146,8 @@ export class DesktopBackend {
   #connectionKey: symbol;
   #driver: CuaDriverLike | undefined;
   #sessions = new Set<string>();
+  /** Replacement labels for sessions that another connection ended, keyed by the label the host asked for. */
+  #replacements = new Map<string, string>();
   #snapshots = new Map<string, Snapshot>();
   #captures = new Map<string, string>();
   #catalogPromise: Promise<ToolCatalog> | undefined;
@@ -234,8 +237,10 @@ export class DesktopBackend {
     const catalog = await this.#catalog(driver);
     const acceptsSession = catalog.sessionTools.get(tool) ?? FALLBACK_SESSION_TOOLS.has(tool);
     const shaped = tool === "get_window_state" ? { ...STATE_DEFAULTS, ...args } : args;
-    const payload = acceptsSession && shaped.session === undefined ? { ...shaped, session } : shaped;
-    if (payload.session === session) this.#sessions.add(session);
+    const usesLabel = acceptsSession && shaped.session === undefined;
+    const current = this.#replacements.get(session) ?? session;
+    const payload = usesLabel ? { ...shaped, session: current } : shaped;
+    if (usesLabel) this.#sessions.add(current);
     const json = JSON.stringify(payload);
     const options = signal ? { signal } : undefined;
     const invoke = (targetDriver: CuaDriverLike, name: string, body: string) => targetDriver.callTool(name, body, options).catch((cause: unknown): ToolResult => {
@@ -259,6 +264,13 @@ export class DesktopBackend {
       const revive = typeof payload.session === "string" ? { session: payload.session } : {};
       const revived = await invoke(driver, "start_session", JSON.stringify(revive));
       if (!revived.isError) raw = await invoke(driver, tool, json);
+      else if (usesLabel) {
+        // Only the connection that ended a label can revive it, so a resumed host session continues under a new one.
+        const replacement = `${session}-${randomUUID().slice(0, 8)}`;
+        this.#replacements.set(session, replacement);
+        this.#sessions.add(replacement);
+        raw = await invoke(driver, tool, JSON.stringify({ ...shaped, session: replacement }));
+      }
     }
     const parsed = parseJson(raw.structuredJson);
     const result: DriverResult = {
