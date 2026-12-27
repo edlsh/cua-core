@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/edlsh/cua-core/compare/v0.2.3...v0.3.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* requires CuaDriver.app 0.87. The driver SDK refuses to connect to an app with a different contract version. from_zoom is no longer accepted on click and drag steps, because the driver removed zoom.
+
+### Features
+
+* support CUA driver 0.87 ([bd0c9d1](https://github.com/edlsh/cua-core/commit/bd0c9d18fd741b4fabe0c7381bdd538a273f2c5f))
+
+
+### Bug Fixes
+
+* **deps:** update the CUA driver SDK to 0.83.0 ([3b73450](https://github.com/edlsh/cua-core/commit/3b73450d9f06b80638f53827a91c4f80fed0114d))
+* **deps:** update the CUA driver SDK to 0.85.0 ([bb12d7d](https://github.com/edlsh/cua-core/commit/bb12d7d4f8e2289154a30241c283a5c07934a97c))
+
 ## [0.2.3](https://github.com/edlsh/cua-core/compare/v0.2.2...v0.2.3) (2026-12-12)
 
 
