@@ -8,7 +8,7 @@ const packed = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "-
 }));
 // npm 11 and older print an array of tarballs; npm 12 prints an object keyed by package name.
 const [tarball] = Array.isArray(packed) ? packed : Object.values(packed);
-const modules = ["config", "desktop", "driver", "index", "jev", "render", "schema"];
+const modules = ["config", "desktop", "driver", "index", "jev", "render", "schema", "verify"];
 const expectedFiles = [
   "LICENSE",
   "README.md",

@@ -28,7 +28,7 @@ mock.module("@trycua/cua-driver", () => ({
     const pidAtConnect = driverPid;
     return {
       isAvailable: () => driverAvailable,
-      metadata: async () => ({ driverVersion: versionAtConnect, contractVersion: "0.9.0", pid: pidAtConnect }),
+      metadata: async () => ({ driverVersion: versionAtConnect, contractVersion: "0.12.0", pid: pidAtConnect }),
       listToolsJson: async () => JSON.stringify({ tools: listedTools }),
       callTool: async (tool: string, json: string) => {
         const args = JSON.parse(json);
@@ -188,6 +188,64 @@ test("a stale retry cannot redirect a later step to a different control", async 
   const result = await run("desktop_act", { steps: [{ op: "click", index: 1 }, { op: "click", index: 2 }], observe: false });
   expect(result.details.code).toBe("ui_changed");
   expect(calls.filter(c => c.tool === "click").map(c => c.args.element_token)).toEqual(["s00000001:1", "s00000002:1"]);
+});
+
+test("double_click, right_click and hotkey steps use the click and press_key tools that driver 0.87 kept", async () => {
+  handlers.get_window_state = () => stateReply([{ role: "AXWindow" }, { role: "AXButton", label: "Save" }]);
+  handlers.click = () => ({ json: {} });
+  handlers.press_key = () => ({ json: {} });
+  const { run } = load();
+  await run("desktop_observe", { action: "state", app: "Notes" });
+  calls.length = 0;
+  const result = await run("desktop_act", { steps: [
+    { op: "double_click", index: 1 },
+    { op: "right_click", x: 5, y: 6, modifiers: ["shift"] },
+    { op: "hotkey", keys: ["cmd", "shift", "s"], index: 1, delivery: "foreground" },
+  ], observe: false });
+  expect(result.isError).toBeUndefined();
+  expect(calls.map(call => call.tool)).toEqual(["click", "click", "press_key"]);
+  expect(calls[0]!.args).toMatchObject({ count: 2, element_token: "s00000001:1" });
+  expect(calls[1]!.args).toMatchObject({ button: "right", x: 5, y: 6, modifier: ["shift"] });
+  expect(calls[2]!.args).toMatchObject({ key: "s", modifiers: ["cmd", "shift"], element_token: "s00000001:1", delivery_mode: "foreground" });
+});
+
+test("verify polls window reads, fails only on disproof, and leaves element indices usable", async () => {
+  const verifyRead = (args: Record<string, any>) => String(args.session).endsWith("-verify");
+  let reads = 0;
+  let checked: Record<string, unknown> = {};
+  handlers.get_window_state = args => {
+    if (!verifyRead(args)) return stateReply([{ role: "AXWindow" }, { role: "AXButton", label: "Save" }]);
+    const reply = stateReply([]);
+    Object.assign(reply.json, { elements_complete: true, observations: [{ role: "AXStaticText", value: ++reads < 2 ? "Count 0" : "Count 1" }] }, checked);
+    return reply;
+  };
+  handlers.press_key = () => ({ json: {} });
+  handlers.click = () => ({ json: {} });
+  handlers.end_session = () => ({ json: {} });
+  const { run, emit } = load();
+  await run("desktop_observe", { action: "state", app: "Notes" });
+  const act = (verify: unknown[]) => run("desktop_act", { steps: [{ op: "key", key: "tab" }], verify, verify_timeout_ms: reads ? 0 : 2000, observe: false });
+
+  const passed = await act([{ role: "AXStaticText", value: "Count 1" }, { window_exists: true }]);
+  expect(passed.isError).toBeUndefined();
+  expect(passed.text).toContain("verify: satisfied");
+  expect(reads).toBe(2);
+
+  const disproved = await act([{ role: "AXStaticText", value: "private" }]);
+  expect(disproved.isError).toBe(true);
+  expect(disproved.text).toContain("verify: unsatisfied");
+  expect(disproved.text).not.toContain("private");
+
+  // A partial read cannot prove that a control is missing, and a secure field never confirms or denies its value.
+  checked = { elements_complete: false };
+  expect((await act([{ role: "AXButton", label: "Gone" }])).isError).toBeUndefined();
+  checked = { elements: [{ role: "AXSecureTextField", label: "Password", value: "x" }] };
+  expect((await act([{ label: "password", value: "y" }])).text).toContain("verify: unknown");
+
+  await run("desktop_act", { steps: [{ op: "click", index: 1 }], observe: false });
+  expect(calls.filter(call => call.tool === "click").at(-1)!.args.element_token).toBe("s00000001:1");
+  await emit("session_shutdown");
+  expect(calls.filter(call => call.tool === "end_session").map(call => call.args.session)).toContain("test-default-sess-1-verify");
 });
 
 test("typed text and secure diff values stay out of action logs and driver details", async () => {
