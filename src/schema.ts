@@ -7,7 +7,6 @@ const index = z.number().int().nonnegative().describe("Element index [N] from th
 const coord = z.number().describe("Screenshot pixel coordinate of the latest image of the target window.");
 const modifiers = z.array(z.enum(["cmd", "shift", "option", "alt", "ctrl", "fn"])).max(5);
 const delivery = z.enum(["background", "foreground"]).describe("background (default) acts without stealing focus; foreground briefly fronts the window and is the fallback when background input is refused.");
-const fromZoom = z.boolean().optional().describe("When true, pixel coordinates refer to the last desktop_driver zoom image for this pid.");
 
 const target = { app: app.optional(), pid: pid.optional(), window_id: windowId.optional() };
 
@@ -33,7 +32,7 @@ const jevTarget = z.string().trim().min(1).max(300).describe("JEV mode only (/de
 const at = { index: index.optional(), target: jevTarget.optional(), x: coord.optional(), y: coord.optional() };
 
 const step = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("click"), ...at, button: z.enum(["left", "right", "middle"]).optional(), count: z.number().int().min(1).max(3).optional(), modifiers: modifiers.optional(), ax_action: z.string().min(1).max(40).optional().describe("AX action instead of a press, e.g. show_menu, pick, confirm, cancel, open, show_alternate_ui."), from_zoom: fromZoom, delivery: delivery.optional() }).strict(),
+  z.object({ op: z.literal("click"), ...at, button: z.enum(["left", "right", "middle"]).optional(), count: z.number().int().min(1).max(3).optional(), modifiers: modifiers.optional(), ax_action: z.string().min(1).max(40).optional().describe("AX action instead of a press, e.g. show_menu, pick, confirm, cancel, open, show_alternate_ui."), delivery: delivery.optional() }).strict(),
   z.object({ op: z.literal("double_click"), ...at, delivery: delivery.optional() }).strict(),
   z.object({ op: z.literal("right_click"), ...at, modifiers: modifiers.optional(), delivery: delivery.optional() }).strict(),
   z.object({ op: z.literal("type"), text: z.string().max(20_000), ...at, delivery: delivery.optional() }).strict().describe("Insert text at the focused control, or at index / x,y."),
@@ -41,7 +40,7 @@ const step = z.discriminatedUnion("op", [
   z.object({ op: z.literal("key"), key: z.string().min(1).max(30).describe("return, tab, escape, up, down, delete, space, a, f5, ..."), modifiers: modifiers.optional(), index: index.optional(), x: coord.optional(), y: coord.optional(), delivery: delivery.optional() }).strict(),
   z.object({ op: z.literal("hotkey"), keys: z.array(z.string().min(1).max(30)).min(2).max(6).describe("Modifiers then one key, e.g. [\"cmd\",\"s\"]."), index: index.optional().describe("Focus this element first, so an editing chord (cmd+a, cmd+z) lands in it."), x: coord.optional(), y: coord.optional(), delivery: delivery.optional() }).strict(),
   z.object({ op: z.literal("scroll"), direction: z.enum(["up", "down", "left", "right"]), amount: z.number().int().min(1).max(50).optional(), by: z.enum(["line", "page"]).optional(), ...at, delivery: delivery.optional() }).strict(),
-  z.object({ op: z.literal("drag"), from: z.array(coord).length(2), to: z.array(coord).length(2), button: z.enum(["left", "right", "middle"]).optional(), steps: z.number().int().min(1).max(200).optional(), duration_ms: z.number().int().min(0).max(10_000).optional(), modifiers: modifiers.optional(), from_zoom: fromZoom, delivery: delivery.optional() }).strict().describe("Drag between screenshot pixels, e.g. a slider knob. A drag that starts a drag-and-drop session (reordering a list, moving a file) cannot drop in the background and is refused with background_unavailable; retry it with delivery=\"foreground\"."),
+  z.object({ op: z.literal("drag"), from: z.array(coord).length(2), to: z.array(coord).length(2), button: z.enum(["left", "right", "middle"]).optional(), steps: z.number().int().min(1).max(200).optional(), duration_ms: z.number().int().min(0).max(10_000).optional(), modifiers: modifiers.optional(), delivery: delivery.optional() }).strict().describe("Drag between screenshot pixels, e.g. a slider knob. A drag that starts a drag-and-drop session (reordering a list, moving a file) cannot drop in the background and is refused with background_unavailable; retry it with delivery=\"foreground\"."),
   z.object({ op: z.literal("menu"), path: z.array(z.string().min(1).max(200)).min(1).max(16).describe("Menu bar path, e.g. [\"File\",\"Export…\"]."), delivery: delivery.optional() }).strict(),
   z.object({ op: z.literal("launch"), bundle_id: z.string().min(1).optional(), name: z.string().min(1).optional(), urls: z.array(z.string().min(1)).max(20).optional(), creates_new_application_instance: z.boolean().optional().describe("Force a new app instance even if already running (open -n) for multi-agent isolation."), additional_arguments: z.array(z.string().min(1)).max(30).optional() }).strict().describe("Launch or activate an app; the launched window becomes the target for later steps."),
   z.object({ op: z.literal("focus") }).strict().describe("Bring the target window to the front."),
@@ -89,7 +88,7 @@ export const actParameters = z.object({
 }).strict();
 
 export const driverParameters = z.object({
-  tool: z.string().min(1).max(64).describe("cua-driver tool name, e.g. zoom, run_steps, run_script, agent_display, health_report, get_guide, page, get_browser_state, browser_cdp, clipboard_read, move_cursor."),
+  tool: z.string().min(1).max(64).describe("cua-driver tool name, e.g. hover, run_steps, agent_display, health_report, get_browser_state, browser_cdp, clipboard_read."),
   args: z.record(z.string(), z.unknown()).optional().describe("Tool arguments in the driver's snake_case JSON shape. The session label is added automatically."),
 }).strict();
 

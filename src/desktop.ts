@@ -5,6 +5,7 @@ import { DesktopBackend, DesktopError, SDK_VERSION, SUPPORTED_CONTRACT, type Dri
 import { ClassifierRefusal, DESTRUCTIVE, desktopCandidates, JEV_MIN_CONFIDENCE, jevChooser, pickTarget, WORKERS_AI_JEV, workersAiChooser, type Choose, type CloudflareCredentials } from "./jev.ts";
 import { compact, isVisibleWindow, pruneScreenshots, renderAction, renderApps, renderHealth, renderState, renderWindows, VALUE_ROLES } from "./render.ts";
 import { actParameters, driverParameters, observeParameters, type ActParams, type Expectation, type ObserveParams, type Step } from "./schema.ts";
+import { checkElement, describeExpectation, wantsElement, type VerifyStatus } from "./verify.ts";
 
 const TOOL_NAMES = new Set(["desktop_observe", "desktop_act", "desktop_driver"]);
 const KEEP_SCREENSHOTS = 2;
@@ -16,6 +17,8 @@ const QUERY_MAX_ELEMENTS = 1500;
 const QUERY_TIMEOUT_MS = 6000;
 const LAUNCH_WINDOW_POLLS = 16;
 const LAUNCH_POLL_MS = 250;
+const VERIFY_TIMEOUT_MS = 5000;
+const VERIFY_POLL_MS = 200;
 const BLOCKED_DRIVER_TOOLS = new Set(["set_config", "install_ffmpeg", "install_extension", "replay_trajectory", "check_permissions", "kill_app", "end_session", "start_session"]);
 
 export const JEV_PROMPT = "Desktop JEV mode is on: desktop_act click/double_click/right_click/type/set_value/scroll steps accept `target`, a plain-language control description such as \"Save button in the toolbar\", instead of index, so you can act without observing first. If a step fails with jev_uncertain, retry with one of the listed indices; with jev_none or jev_no_candidates, read the returned state; with jev_needs_index, pass the index only if the destructive action is intended.";
@@ -101,23 +104,17 @@ function stepLabel(step: Step): string {
   }
 }
 
-function toVerifyPredicates(expectations: Expectation[]): Record<string, unknown>[] {
-  const predicates: Record<string, unknown>[] = [];
+function assertExpectations(expectations: Expectation[]): void {
   for (const item of expectations) {
-    const { window_exists, role, label, value, enabled, selected } = item;
-    if (window_exists !== undefined) predicates.push({ window: { exists: window_exists } });
-    const hasElement = role !== undefined || label !== undefined || value !== undefined || enabled !== undefined || selected !== undefined;
-    if (hasElement) {
-      if (role === undefined && label === undefined) throw new DesktopError("invalid_verify", "Element expectations need role or label.");
-      predicates.push({ element: {
-        selector: { ...(role ? { role } : {}), ...(label ? { label_contains: label } : {}) }, exists: true,
-        ...(enabled !== undefined ? { enabled } : {}), ...(selected !== undefined ? { selected } : {}), ...(value !== undefined ? { value_equals: value } : {}),
-      } });
+    if (wantsElement(item)) {
+      if (item.role === undefined && item.label === undefined) throw new DesktopError("invalid_verify", "Element expectations need role or label.");
     }
-    else if (window_exists === undefined) throw new DesktopError("invalid_verify", "Each verify item needs role/label or window_exists.");
+    else if (item.window_exists === undefined) throw new DesktopError("invalid_verify", "Each verify item needs role/label or window_exists.");
   }
-  if (predicates.length > 8) throw new DesktopError("invalid_verify", "At most 8 verify predicates.");
-  return predicates;
+}
+
+function worst(statuses: VerifyStatus[]): VerifyStatus {
+  return statuses.includes("unsatisfied") ? "unsatisfied" : statuses.includes("unknown") ? "unknown" : "satisfied";
 }
 
 export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopOptions = {}) {
@@ -220,6 +217,35 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
       };
     }
 
+    // Driver 0.87 removed verify_state, so postconditions are polled here. The reads use their own session because a
+    // read replaces its session's element tokens and the baseline for since="latest".
+    async function verifyExpectations(ctx: DesktopContext, at: Target, expectations: Expectation[], timeoutMs: number, signal?: AbortSignal) {
+      const session = `${label(ctx)}-verify`;
+      for (const deadline = Date.now() + timeoutMs; ;) {
+        const windows = expectations.some(item => item.window_exists !== undefined)
+          ? await desktop.call("list_windows", { pid: at.pid }, session, signal) : undefined;
+        const state = expectations.some(wantsElement)
+          ? await desktop.call("get_window_state", stateArgs(at, { max_elements: QUERY_MAX_ELEMENTS }), session, signal, false) : undefined;
+        const checks = expectations.map(item => {
+          const results: VerifyStatus[] = [];
+          if (item.window_exists !== undefined) {
+            const listed = windows?.isError ? undefined : windows?.json?.windows;
+            const exists = Array.isArray(listed) ? listed.some((window: any) => Number(window.window_id) === at.windowId) : undefined;
+            results.push(exists === undefined ? "unknown" : exists === item.window_exists ? "satisfied" : "unsatisfied");
+          }
+          if (wantsElement(item)) results.push(state?.json && !state.isError ? checkElement(item, state.json) : "unknown");
+          return { item, status: worst(results) };
+        });
+        const status = worst(checks.map(check => check.status));
+        if (status === "satisfied" || Date.now() >= deadline) {
+          const open = checks.filter(check => check.status !== "satisfied").map(check => `${describeExpectation(check.item)}: ${check.status}`);
+          const errors = [windows, state].filter(result => result?.isError).map(result => compact(result!.text, 300));
+          return { status, failed: status === "unsatisfied" || errors.length > 0, text: [...open, ...errors].join("; ") };
+        }
+        await sleep(Math.min(VERIFY_POLL_MS, Math.max(deadline - Date.now(), 1)), undefined, { signal });
+      }
+    }
+
     function output(text: string, details: Record<string, unknown>, images: DriverImage[] = [], isError = false): DesktopResult {
       const content: DesktopResult["content"] = [{ type: "text", text }];
       for (const image of images) content.push({ type: "image", data: image.data, mimeType: image.mimeType });
@@ -290,7 +316,7 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
       let target: Target | undefined;
       const needTarget = async () => target ??= await resolveTarget(ctx, params, signal);
       let failed = false;
-      const predicates = params.verify ? toVerifyPredicates(params.verify) : undefined;
+      if (params.verify) assertExpectations(params.verify);
 
       // A retry or JEV walk replaces the cached snapshot. Explicit indices still name
       // the controls observed before this batch, even if a launch switches windows.
@@ -359,18 +385,18 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
         }
         const rev = revisionGuard(at);
         switch (step.op) {
-          case "click": return ["click", { ...locate(at, step, true), ...rev, ...(step.button ? { button: step.button } : {}), ...(step.count ? { count: step.count } : {}), ...(step.modifiers ? { modifier: step.modifiers } : {}), ...(step.ax_action ? { action: step.ax_action } : {}), ...(step.from_zoom ? { from_zoom: true } : {}), ...delivery(step) }];
-          case "double_click": return ["double_click", { ...locate(at, step, true), ...rev, ...delivery(step) }];
-          case "right_click": return ["right_click", { ...locate(at, step, true), ...rev, ...(step.modifiers ? { modifier: step.modifiers } : {}), ...delivery(step) }];
+          case "click": return ["click", { ...locate(at, step, true), ...rev, ...(step.button ? { button: step.button } : {}), ...(step.count ? { count: step.count } : {}), ...(step.modifiers ? { modifier: step.modifiers } : {}), ...(step.ax_action ? { action: step.ax_action } : {}), ...delivery(step) }];
+          case "double_click": return ["click", { ...locate(at, step, true), ...rev, count: 2, ...delivery(step) }];
+          case "right_click": return ["click", { ...locate(at, step, true), ...rev, button: "right", ...(step.modifiers ? { modifier: step.modifiers } : {}), ...delivery(step) }];
           case "type": return ["type_text", { ...locate(at, step, false), ...rev, text: step.text, ...delivery(step) }];
           case "set_value": {
             if (step.index === undefined) throw new DesktopError("invalid_step", "set_value needs index or target.");
             return ["set_value", { ...elementArgs(at, step.index), ...rev, value: step.value }];
           }
           case "key": return ["press_key", { ...locate(at, step, false), ...rev, key: step.key, ...(step.modifiers ? { modifiers: step.modifiers } : {}), ...delivery(step) }];
-          case "hotkey": return ["hotkey", { ...locate(at, step, false), ...rev, keys: step.keys, ...delivery(step) }];
+          case "hotkey": return ["press_key", { ...locate(at, step, false), ...rev, key: step.keys.at(-1), modifiers: step.keys.slice(0, -1), ...delivery(step) }];
           case "scroll": return ["scroll", { ...locate(at, step, false), ...rev, direction: step.direction, ...(step.amount ? { amount: step.amount } : {}), ...(step.by ? { by: step.by } : {}), ...delivery(step) }];
-          case "drag": return ["drag", { pid: at.pid, window_id: at.windowId, ...rev, from_x: step.from[0], from_y: step.from[1], to_x: step.to[0], to_y: step.to[1], ...(step.button ? { button: step.button } : {}), ...(step.steps !== undefined ? { steps: step.steps } : {}), ...(step.duration_ms !== undefined ? { duration_ms: step.duration_ms } : {}), ...(step.modifiers ? { modifier: step.modifiers } : {}), ...(step.from_zoom ? { from_zoom: true } : {}), ...delivery(step) }];
+          case "drag": return ["drag", { pid: at.pid, window_id: at.windowId, ...rev, from_x: step.from[0], from_y: step.from[1], to_x: step.to[0], to_y: step.to[1], ...(step.button ? { button: step.button } : {}), ...(step.steps !== undefined ? { steps: step.steps } : {}), ...(step.duration_ms !== undefined ? { duration_ms: step.duration_ms } : {}), ...(step.modifiers ? { modifier: step.modifiers } : {}), ...delivery(step) }];
           case "menu": return ["invoke_menu", { pid: at.pid, window_id: at.windowId, path: step.path, ...delivery(step) }];
           case "focus": return ["bring_to_front", { pid: at.pid, window_id: at.windowId }];
           case "resize": return ["set_window_frame", { pid: at.pid, window_id: at.windowId, x: step.x, y: step.y, width: step.width, height: step.height }];
@@ -494,13 +520,9 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
         let images: DriverImage[] = [];
         if (!failed && params.verify) {
           const at = await needTarget();
-          const result = await call(ctx, "verify_state", {
-            pid: at.pid, window_id: at.windowId, expect: predicates,
-            ...(params.verify_timeout_ms !== undefined ? { timeout_ms: params.verify_timeout_ms } : {}),
-          }, signal);
-          const status = result.json?.status ?? result.json?.outcome ?? (result.isError ? "error" : undefined);
-          log.push(`verify: ${status ?? ""} ${compact(result.text, 600)}`.trim());
-          if (result.isError || status === "unsatisfied") failed = true;
+          const verified = await verifyExpectations(ctx, at, params.verify, params.verify_timeout_ms ?? VERIFY_TIMEOUT_MS, signal);
+          log.push(`verify: ${verified.status} ${compact(verified.text, 600)}`.trim());
+          if (verified.failed) failed = true;
         }
         if (params.observe !== false && (target ?? desktop.lastTarget)) {
           if (preserveJevSnapshot && jevWalkState) {
@@ -550,7 +572,7 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
       name: "desktop_act", label: "Desktop act",
       ...(adapter.toolMeta?.("desktop_act") ?? {}),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-      description: "Act on a native macOS window in the background, batching up to 20 steps per call (click, type, set_value, key, hotkey, scroll, drag, menu, launch, focus, resize, clipboard, wait). Address controls by [N] index from the latest desktop_observe state (most reliable), or x,y pixels of the latest screenshot (pass from_zoom=true after desktop_driver zoom). Indices stay valid for the whole batch. Prefer set_value for native fields/dropdowns/sliders. In embedded web views, type into empty fields by index and check each value before submitting; AX writes can land in the previously focused field. Use menu for menu-bar commands (background by default; retry with delivery=\"foreground\" if refused), hotkey for shortcuts. Returns per-step evidence, optional verify results (satisfied/unsatisfied/unknown; unknown is inconclusive, so read the returned state), and a fresh state diff against the last read (since=\"full\" for the full tree, observe=false to skip; includes a screenshot after pixel steps). If a step is refused in background, retry it with delivery=\"foreground\". Never replay purchases, sends, or deletions after an error without checking state.",
+      description: "Act on a native macOS window in the background, batching up to 20 steps per call (click, type, set_value, key, hotkey, scroll, drag, menu, launch, focus, resize, clipboard, wait). Address controls by [N] index from the latest desktop_observe state (most reliable), or x,y pixels of the latest screenshot. Indices stay valid for the whole batch. Prefer set_value for native fields/dropdowns/sliders. In embedded web views, type into empty fields by index and check each value before submitting; AX writes can land in the previously focused field. Use menu for menu-bar commands (background by default; retry with delivery=\"foreground\" if refused), hotkey for shortcuts. Returns per-step evidence, optional verify results (satisfied/unsatisfied/unknown; unknown is inconclusive, so read the returned state), and a fresh state diff against the last read (since=\"full\" for the full tree, observe=false to skip; includes a screenshot after pixel steps). If a step is refused in background, retry it with delivery=\"foreground\". Never replay purchases, sends, or deletions after an error without checking state.",
       parameters: z.toJSONSchema(actParameters, { io: "input", target: "draft-7" }),
       async execute(_id: string, input: unknown, signal: AbortSignal | undefined, _onUpdate: unknown, ctx: DesktopContext) {
         try { return await serial(() => act(actParameters.parse(normalizeArgs(input)), ctx, signal), signal); }
@@ -562,7 +584,7 @@ export function createDesktopCore(adapter: DesktopHostAdapter, options: DesktopO
       name: "desktop_driver", label: "Desktop driver",
       ...(adapter.toolMeta?.("desktop_driver") ?? {}),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-      description: "Advanced: call any cua-driver tool directly with snake_case JSON args, for features desktop_observe/desktop_act do not cover: zoom (magnify a screenshot region), run_steps (driver-side role/name targeting and per-step wait_for/expect), run_script (sandboxed JS loops/branches over cua), agent_display (virtual display off the user's screen), health_report, get_guide, page (read-only page text/DOM, including Safari and Firefox), get_browser_state/browser_prepare/browser_cdp (bind a Chromium tab, then send it CDP commands), clipboard_read, move_cursor, get_screen_size, start_recording/stop_recording, parse_visual_regions. Use desktop_act for normal input.",
+      description: "Advanced: call any cua-driver tool directly with snake_case JSON args, for features desktop_observe/desktop_act do not cover: hover (move the pointer over a control), run_steps (an ordered batch of exact driver calls), agent_display (virtual display off the user's screen), health_report, get_browser_state/browser_prepare/browser_cdp (bind a Chromium tab, then send it CDP commands), clipboard_read, start_recording/stop_recording, parse_visual_regions. Use desktop_act for normal input.",
       parameters: z.toJSONSchema(driverParameters, { io: "input", target: "draft-7" }),
       async execute(_id: string, input: unknown, signal: AbortSignal | undefined, _onUpdate: unknown, ctx: DesktopContext) {
         try {

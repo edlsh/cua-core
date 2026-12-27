@@ -10,7 +10,7 @@ import { z } from "zod";
 
 const execFileAsync = promisify(execFile);
 
-export const SUPPORTED_CONTRACT = "0.9.";
+export const SUPPORTED_CONTRACT = "0.12.";
 /** The @trycua/cua-driver SDK version this package pins. */
 export const SDK_VERSION = z.string().parse(createRequire(import.meta.url)("../package.json").dependencies["@trycua/cua-driver"]);
 
@@ -64,24 +64,19 @@ async function compressScreenshot(image: DriverImage, prefix: string): Promise<D
 }
 
 // Fallback allowlist when listToolsJson() omits a tool's property schema. Live schemas from the daemon take precedence.
-// Keeps the browser tools that driver 0.85 removed, because older daemons still offer them.
+// The SDK refuses a daemon with another contract version, so only the current tools are listed.
 const FALLBACK_SESSION_TOOLS = new Set([
-  "get_window_state", "verify_state", "click", "double_click", "right_click", "drag", "type_text",
-  "press_key", "hotkey", "set_value", "scroll", "invoke_menu", "set_window_frame", "get_desktop_state",
-  "zoom", "clipboard_read", "clipboard_write", "get_screen_size", "get_cursor_position", "move_cursor",
-  "get_browser_state", "browser_prepare", "browser_cdp", "browser_navigate", "browser_motion_policy", "browser_click",
-  "browser_type", "browser_select", "browser_dialog", "browser_set_input_files", "browser_download",
-  "browser_pointer", "parse_visual_regions", "set_agent_cursor_enabled", "set_agent_cursor_motion",
-  "set_agent_cursor_theme", "set_agent_cursor_badge", "get_agent_cursor_state", "start_recording",
-  "stop_recording", "get_recording_state", "page", "agent_display", "run_steps", "run_script",
-  "health_report", "get_guide", "get_session", "check_for_update",
+  "get_window_state", "click", "hover", "drag", "type_text", "press_key", "set_value", "scroll", "invoke_menu",
+  "set_window_frame", "get_desktop_state", "clipboard_read", "clipboard_write", "get_browser_state",
+  "browser_prepare", "browser_cdp", "parse_visual_regions", "set_agent_cursor", "get_agent_cursor_state",
+  "start_recording", "stop_recording", "get_recording_state", "agent_display", "run_steps", "health_report",
+  "get_session", "check_for_update",
 ]);
 
 /** Safe read-only tools that can retry once after a daemon reconnect without risking duplicate side effects. */
 const RETRYABLE_ON_RECONNECT = new Set([
-  "list_windows", "list_apps", "get_window_state", "get_desktop_state", "verify_state",
-  "check_permissions", "health_report", "get_screen_size", "get_cursor_position", "get_config",
-  "get_session", "list_sessions", "get_guide", "get_agent_cursor_state", "get_recording_state",
+  "list_windows", "list_apps", "get_window_state", "get_desktop_state", "check_permissions", "health_report",
+  "get_config", "get_session", "list_sessions", "get_agent_cursor_state", "get_recording_state",
 ]);
 
 // Since 0.35 a get_window_state read returns only compact markdown. Snapshots need the structured `elements`
@@ -232,7 +227,8 @@ export class DesktopBackend {
     return (await this.#catalog(driver)).schemas.get(tool);
   }
 
-  async call(tool: string, args: Record<string, unknown>, session: string, signal?: AbortSignal): Promise<DriverResult> {
+  /** `remember: false` keeps a get_window_state read from replacing the snapshot that element indices resolve against. */
+  async call(tool: string, args: Record<string, unknown>, session: string, signal?: AbortSignal, remember = true): Promise<DriverResult> {
     signal?.throwIfAborted();
     let driver = await this.#acquire();
     const catalog = await this.#catalog(driver);
@@ -270,7 +266,7 @@ export class DesktopBackend {
       images: await Promise.all(raw.images.filter(image => image.dataBase64).map(image => compressScreenshot({ data: image.dataBase64, mimeType: image.mimeType || "image/png" }, this.#packageName))),
       ...(raw.errorCode ? { errorCode: raw.errorCode } : {}),
     };
-    if (tool === "get_window_state" && parsed && !raw.isError) this.#remember(parsed, args);
+    if (remember && tool === "get_window_state" && parsed && !raw.isError) this.#remember(parsed, args);
     return result;
   }
 
