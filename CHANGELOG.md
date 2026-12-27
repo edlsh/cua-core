@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/edlsh/cua-core/compare/v0.3.0...v0.3.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* keep desktop tools working in resumed sessions ([c98c1de](https://github.com/edlsh/cua-core/commit/c98c1ded3ad8bf400d52e65627c716b10a0124f7))
+
 ## [0.3.0](https://github.com/edlsh/cua-core/compare/v0.2.3...v0.3.0) (2026-12-27)
 
 
