@@ -248,6 +248,22 @@ test("verify polls window reads, fails only on disproof, and leaves element indi
   expect(calls.filter(call => call.tool === "end_session").map(call => call.args.session)).toContain("test-default-sess-1-verify");
 });
 
+test("a resumed host session gets a new label when another connection ended the old one", async () => {
+  const ended = "test-default-sess-1";
+  const listed = handlers.list_windows!;
+  handlers.list_windows = args => args.session === ended ? { isError: true, errorCode: "session_ended", text: "session has ended" } : listed(args);
+  handlers.start_session = () => ({ isError: true, errorCode: "session_unavailable", text: "session is not available to this transport" });
+  const { run } = load();
+  const first = await run("desktop_observe", { action: "windows" });
+  expect(first.isError).toBeUndefined();
+  expect(first.text).toContain("Notes");
+  await run("desktop_observe", { action: "windows" });
+  const labels = calls.filter(call => call.tool === "list_windows").map(call => call.args.session);
+  expect(labels).toHaveLength(3);
+  expect(labels[1]).toStartWith(`${ended}-`);
+  expect(labels[2]).toBe(labels[1]);
+});
+
 test("typed text and secure diff values stay out of action logs and driver details", async () => {
   const { run } = load();
   const target = { pid: 10, window_id: 100 };
